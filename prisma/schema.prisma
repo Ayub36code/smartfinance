@@ -1,0 +1,381 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BLOCKED
+  PENDING
+}
+
+enum TransactionType {
+  SEND_MONEY
+  RECEIVE_MONEY
+  WITHDRAW
+  DEPOSIT
+  BUY_AIRTIME
+  BUY_DATA
+  PAY_BILL
+  MERCHANT_PAYMENT
+  LOAN_DISBURSEMENT
+  LOAN_REPAYMENT
+  SAVINGS_DEPOSIT
+  SAVINGS_WITHDRAWAL
+  INVESTMENT_DEPOSIT
+  INVESTMENT_WITHDRAWAL
+  INVESTMENT_RETURN
+  REVERSAL
+  FEE
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+  ON_HOLD
+}
+
+enum LoanStatus {
+  PENDING
+  APPROVED
+  ACTIVE
+  OVERDUE
+  PAID
+  REJECTED
+  DEFAULTED
+}
+
+enum SavingsStatus {
+  ACTIVE
+  PAUSED
+  MATURED
+  CLOSED
+}
+
+enum InvestmentStatus {
+  ACTIVE
+  MATURED
+  WITHDRAWN
+  CANCELLED
+}
+
+enum NotificationType {
+  SMS
+  PUSH
+  EMAIL
+  IN_APP
+}
+
+enum SessionStatus {
+  ACTIVE
+  ENDED
+  TIMEOUT
+  ERROR
+}
+
+// ─── MODELS
+
+model User {
+  id                String        @id @default(uuid())
+  phoneNumber       String        @unique
+  firstName         String?
+  lastName          String?
+  nationalId        String?       @unique
+  email             String?       @unique
+  pinHash           String
+  otpSecret         String?
+  isKycVerified     Boolean       @default(false)
+  status            UserStatus    @default(PENDING)
+  language          String        @default("en")
+  dailyLimit        Decimal       @default(5000000) @db.Decimal(15, 2)
+  dailySpent        Decimal       @default(0) @db.Decimal(15, 2)
+  dailyResetAt      DateTime?
+  failedPinAttempts Int           @default(0)
+  pinLockedUntil    DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  wallet            Wallet?
+  transactions      Transaction[]
+  sessions          Session[]
+  savings           Savings[]
+  loans             Loan[]
+  investments       Investment[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  sentPayments      MerchantPayment[] @relation("SenderPayments")
+
+  @@map("users")
+}
+
+model Wallet {
+  id              String    @id @default(uuid())
+  userId          String    @unique
+  balance         Decimal   @default(0) @db.Decimal(15, 2)
+  lockedBalance   Decimal   @default(0) @db.Decimal(15, 2)
+  currency        String    @default("UGX")
+  accountNumber   String    @unique
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("wallets")
+}
+
+model Transaction {
+  id              String            @id @default(uuid())
+  reference       String            @unique
+  userId          String
+  type            TransactionType
+  amount          Decimal           @db.Decimal(15, 2)
+  fee             Decimal           @default(0) @db.Decimal(15, 2)
+  balanceBefore   Decimal           @db.Decimal(15, 2)
+  balanceAfter    Decimal           @db.Decimal(15, 2)
+  status          TransactionStatus @default(PENDING)
+  description     String?
+  recipientPhone  String?
+  recipientName   String?
+  externalRef     String?
+  metadata        Json?
+  reversedAt      DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  user            User              @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([reference])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("transactions")
+}
+
+model Savings {
+  id              String        @id @default(uuid())
+  userId          String
+  accountNumber   String        @unique
+  name            String
+  targetAmount    Decimal?      @db.Decimal(15, 2)
+  balance         Decimal       @default(0) @db.Decimal(15, 2)
+  interestRate    Decimal       @default(5.0) @db.Decimal(5, 2)
+  interestEarned  Decimal       @default(0) @db.Decimal(15, 2)
+  status          SavingsStatus @default(ACTIVE)
+  maturityDate    DateTime?
+  autoSave        Boolean       @default(false)
+  autoSaveAmount  Decimal?      @db.Decimal(15, 2)
+  autoSaveDay     Int?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user            User          @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("savings")
+}
+
+model Loan {
+  id              String      @id @default(uuid())
+  userId          String
+  reference       String      @unique
+  amount          Decimal     @db.Decimal(15, 2)
+  interestRate    Decimal     @db.Decimal(5, 2)
+  tenor           Int         // months
+  status          LoanStatus  @default(PENDING)
+  amountDue       Decimal     @db.Decimal(15, 2)
+  amountPaid      Decimal     @default(0) @db.Decimal(15, 2)
+  dueDate         DateTime?
+  disbursedAt     DateTime?
+  paidAt          DateTime?
+  rejectionReason String?
+  creditScore     Int?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user            User        @relation(fields: [userId], references: [id])
+  repayments      LoanRepayment[]
+
+  @@index([userId])
+  @@map("loans")
+}
+
+model LoanRepayment {
+  id          String    @id @default(uuid())
+  loanId      String
+  amount      Decimal   @db.Decimal(15, 2)
+  reference   String    @unique
+  createdAt   DateTime  @default(now())
+
+  loan        Loan      @relation(fields: [loanId], references: [id])
+
+  @@map("loan_repayments")
+}
+
+model Investment {
+  id              String            @id @default(uuid())
+  userId          String
+  reference       String            @unique
+  planName        String
+  principal       Decimal           @db.Decimal(15, 2)
+  interestRate    Decimal           @db.Decimal(5, 2)
+  tenor           Int               // days
+  returns         Decimal           @default(0) @db.Decimal(15, 2)
+  totalReturn     Decimal           @db.Decimal(15, 2)
+  status          InvestmentStatus  @default(ACTIVE)
+  maturityDate    DateTime
+  maturedAt       DateTime?
+  withdrawnAt     DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  user            User              @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("investments")
+}
+
+model MerchantPayment {
+  id            String            @id @default(uuid())
+  senderId      String
+  merchantCode  String
+  merchantName  String
+  amount        Decimal           @db.Decimal(15, 2)
+  reference     String            @unique
+  description   String?
+  status        TransactionStatus @default(PENDING)
+  createdAt     DateTime          @default(now())
+
+  sender        User              @relation("SenderPayments", fields: [senderId], references: [id])
+
+  @@map("merchant_payments")
+}
+
+model BillPayment {
+  id            String            @id @default(uuid())
+  userId        String
+  billerCode    String
+  billerName    String
+  accountRef    String
+  amount        Decimal           @db.Decimal(15, 2)
+  reference     String            @unique
+  status        TransactionStatus @default(PENDING)
+  createdAt     DateTime          @default(now())
+
+  @@map("bill_payments")
+}
+
+model DataBundle {
+  id          String  @id @default(uuid())
+  network     String
+  name        String
+  data        String  // e.g., "1GB"
+  validity    Int     // days
+  price       Decimal @db.Decimal(10, 2)
+  isActive    Boolean @default(true)
+
+  @@map("data_bundles")
+}
+
+model Session {
+  id            String        @id @default(uuid())
+  sessionId     String        @unique
+  phoneNumber   String
+  userId        String?
+  serviceCode   String
+  currentMenu   String        @default("MAIN")
+  state         Json          @default("{}")
+  status        SessionStatus @default(ACTIVE)
+  inputHistory  Json          @default("[]")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  expiresAt     DateTime
+
+  user          User?         @relation(fields: [userId], references: [id])
+
+  @@index([sessionId])
+  @@index([phoneNumber])
+  @@map("sessions")
+}
+
+model Notification {
+  id          String            @id @default(uuid())
+  userId      String
+  type        NotificationType
+  title       String
+  message     String
+  isRead      Boolean           @default(false)
+  metadata    Json?
+  createdAt   DateTime          @default(now())
+
+  user        User              @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id          String    @id @default(uuid())
+  userId      String?
+  action      String
+  entity      String
+  entityId    String?
+  oldData     Json?
+  newData     Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+
+  user        User?     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+model Merchant {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  name        String
+  category    String
+  phoneNumber String
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+
+  @@map("merchants")
+}
+
+model Biller {
+  id          String  @id @default(uuid())
+  code        String  @unique
+  name        String
+  category    String
+  isActive    Boolean @default(true)
+
+  @@map("billers")
+}
+
+model FraudRule {
+  id          String  @id @default(uuid())
+  ruleName    String
+  description String
+  threshold   Decimal @db.Decimal(15, 2)
+  action      String  // BLOCK, FLAG, NOTIFY
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+
+  @@map("fraud_rules")
+}

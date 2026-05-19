@@ -1,0 +1,178 @@
+{
+  "info": {
+    "name": "SmartFinance USSD API",
+    "description": "Complete API collection for SmartFinance USSD Platform",
+    "version": "1.0.0",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "token", "value": "" },
+    { "key": "adminSecret", "value": "admin-secret-key" }
+  ],
+  "item": [
+    {
+      "name": "🔐 USSD Simulator",
+      "item": [
+        {
+          "name": "Main Menu (*123#)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "url": "{{baseUrl}}/ussd",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "sessionId", "value": "sess_{{$randomUUID}}" },
+                { "key": "phoneNumber", "value": "+256700123456" },
+                { "key": "text", "value": "" },
+                { "key": "serviceCode", "value": "*123#" },
+                { "key": "networkCode", "value": "63902" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register - Enter Name",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "url": "{{baseUrl}}/ussd",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "sessionId", "value": "sess_register_001" },
+                { "key": "phoneNumber", "value": "+256700123456" },
+                { "key": "text", "value": "1" },
+                { "key": "serviceCode", "value": "*123#" },
+                { "key": "networkCode", "value": "63902" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Login Flow",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "url": "{{baseUrl}}/ussd",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "sessionId", "value": "sess_login_001" },
+                { "key": "phoneNumber", "value": "+256700000000" },
+                { "key": "text", "value": "2*1234" },
+                { "key": "serviceCode", "value": "*123#" },
+                { "key": "networkCode", "value": "63902" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "🔑 Auth API",
+      "item": [
+        {
+          "name": "Register",
+          "event": [{ "listen": "test", "script": { "exec": ["if (pm.response.code === 201) { pm.collectionVariables.set('token', pm.response.json().data.token); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"+256701234567\",\n  \"firstName\": \"Test\",\n  \"lastName\": \"User\",\n  \"pin\": \"5678\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [{ "listen": "test", "script": { "exec": ["if (pm.response.code === 200) { pm.collectionVariables.set('token', pm.response.json().data.token); }"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"+256700000000\",\n  \"pin\": \"1234\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/auth/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "💰 Wallet API",
+      "item": [
+        {
+          "name": "Get Balance",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/api/wallet/balance"
+          }
+        },
+        {
+          "name": "Send Money",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/wallet/send",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipientPhone\": \"+256701234567\",\n  \"amount\": 5000,\n  \"pin\": \"1234\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Transaction History",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{baseUrl}}/api/wallet/transactions?page=0&limit=20", "query": [{"key":"page","value":"0"},{"key":"limit","value":"20"}] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "🏦 Savings API",
+      "item": [
+        { "name": "Get Savings", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/savings" } },
+        { "name": "Deposit to Savings", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/savings/deposit", "body": { "mode": "raw", "raw": "{\"amount\": 10000}" } } },
+        { "name": "Withdraw Savings", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/savings/withdraw", "body": { "mode": "raw", "raw": "{\"amount\": 5000}" } } }
+      ]
+    },
+    {
+      "name": "💳 Loans API",
+      "item": [
+        { "name": "Credit Score", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/loans/credit-score" } },
+        { "name": "Request Loan", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/loans/request", "body": { "mode": "raw", "raw": "{\"amount\": 100000, \"tenor\": 3}" } } },
+        { "name": "Active Loan", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/loans/active" } }
+      ]
+    },
+    {
+      "name": "📈 Investments API",
+      "item": [
+        { "name": "Get Plans", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/investments/plans?type=FIXED" } },
+        { "name": "My Investments", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/investments" } }
+      ]
+    },
+    {
+      "name": "🛡️ Admin API",
+      "item": [
+        { "name": "Dashboard Stats", "request": { "method": "GET", "header": [{ "key": "x-admin-secret", "value": "{{adminSecret}}" }], "url": "{{baseUrl}}/api/admin/stats" } },
+        { "name": "Get All Users", "request": { "method": "GET", "header": [{ "key": "x-admin-secret", "value": "{{adminSecret}}" }], "url": "{{baseUrl}}/api/admin/users" } },
+        { "name": "All Transactions", "request": { "method": "GET", "header": [{ "key": "x-admin-secret", "value": "{{adminSecret}}" }], "url": "{{baseUrl}}/api/admin/transactions" } },
+        { "name": "Fraud Alerts", "request": { "method": "GET", "header": [{ "key": "x-admin-secret", "value": "{{adminSecret}}" }], "url": "{{baseUrl}}/api/admin/fraud-alerts" } }
+      ]
+    }
+  ]
+}
